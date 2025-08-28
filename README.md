@@ -40,9 +40,22 @@ ReceptionistAI/
 
 ## 🚀 Deploy Rapido
 
-### Opzione 1: GitHub Actions (Automatico)
+### Opzione 1: GitHub Actions (Automatico) ⭐ RACCOMANDATO
 
-1. **Fork/Clone del repository**
+#### Setup Automatico (1 comando!)
+```bash
+# Rendi eseguibile lo script
+chmod +x setup-github.sh
+
+# Esegui il setup completo
+./setup-github.sh [TUO_USERNAME] [NOME_REPO] [GCP_PROJECT_ID]
+
+# Esempio:
+./setup-github.sh mionome ai-receptionist-backend my-gcp-project-123
+```
+
+#### Setup Manuale
+1. **Crea repository GitHub** (vuoto, senza inizializzazione)
 2. **Configura i secrets GitHub**:
    - `GCP_SA_KEY`: Chiave service account GCP (JSON)
 3. **Push al branch main** → Deploy automatico!
