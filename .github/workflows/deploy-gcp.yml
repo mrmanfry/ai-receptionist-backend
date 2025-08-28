@@ -1,0 +1,104 @@
+name: Deploy to Google Cloud Functions
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch: # Permette deploy manuale
+
+env:
+  FUNCTION_NAME: ai-receptionist-prototype-echo
+  REGION: europe-west1
+  RUNTIME: python311
+
+jobs:
+  test:
+    name: Test Python Code
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+        
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        
+    - name: Run tests
+      run: |
+        python test-local-simple.py
+        
+    - name: Lint Python code
+      run: |
+        pip install flake8
+        flake8 main.py --max-line-length=100
+
+  deploy:
+    name: Deploy to GCP
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Google Auth
+      uses: google-github-actions/auth@v2
+      with:
+        credentials_json: ${{ secrets.GCP_SA_KEY }}
+        
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@v2
+      
+    - name: Deploy to Cloud Functions
+      run: |
+        gcloud functions deploy ${{ env.FUNCTION_NAME }} \
+          --gen2 \
+          --runtime=${{ env.RUNTIME }} \
+          --region=${{ env.REGION }} \
+          --source=. \
+          --entry-point=handle_call \
+          --trigger-http \
+          --allow-unauthenticated \
+          --memory=256MB \
+          --timeout=60s \
+          --set-env-vars=ENVIRONMENT=production,LOG_LEVEL=INFO
+        
+    - name: Get Function URL
+      id: get-url
+      run: |
+        URL=$(gcloud functions describe ${{ env.FUNCTION_NAME }} --region=${{ env.REGION }} --gen2 --format="value(serviceConfig.uri)")
+        echo "function_url=$URL" >> $GITHUB_OUTPUT
+        
+    - name: Test Deployed Function
+      run: |
+        URL="${{ steps.get-url.outputs.function_url }}"
+        curl -X POST -H "Content-Type: application/json" \
+          -d '{"transcript": "test from GitHub Actions"}' \
+          "$URL"
+          
+    - name: Comment PR
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: `🚀 **Deploy completato con successo!**
+            
+            **Function URL**: ${{ steps.get-url.outputs.function_url }}
+            **Regione**: ${{ env.REGION }}
+            **Runtime**: ${{ env.RUNTIME }}
+            
+            La funzione è ora live e pronta per l'uso con Retell AI!`
+          })

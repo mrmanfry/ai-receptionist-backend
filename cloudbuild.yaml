@@ -1,0 +1,38 @@
+steps:
+  # Test del codice Python
+  - name: 'gcr.io/cloud-builders/docker'
+    args: ['run', '--rm', '-v', '/workspace:/app', '-w', '/app', 'python:3.11-slim', 'bash', '-c', 'pip install -r requirements.txt && python test-local-simple.py']
+    
+  # Deploy della Cloud Function
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    args:
+      - gcloud
+      - functions
+      - deploy
+      - ai-receptionist-prototype-echo
+      - --gen2
+      - --runtime=python311
+      - --region=europe-west1
+      - --source=.
+      - --entry-point=handle_call
+      - --trigger-http
+      - --allow-unauthenticated
+      - --memory=256MB
+      - --timeout=60s
+      - --set-env-vars=ENVIRONMENT=production,LOG_LEVEL=INFO
+
+  # Test della funzione deployata
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: 'bash'
+    args:
+      - -c
+      - |
+        URL=$(gcloud functions describe ai-receptionist-prototype-echo --region=europe-west1 --gen2 --format="value(serviceConfig.uri)")
+        echo "Function deployed at: $URL"
+        curl -X POST -H "Content-Type: application/json" \
+          -d '{"transcript": "test from Cloud Build"}' \
+          "$URL"
+
+timeout: '1200s'
+options:
+  logging: CLOUD_LOGGING_ONLY

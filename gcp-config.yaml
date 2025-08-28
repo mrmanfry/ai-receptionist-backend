@@ -1,0 +1,59 @@
+# Configurazione per Google Cloud Functions
+# Questo file contiene i parametri di configurazione per il deploy
+
+function:
+  name: "ai-receptionist-prototype-echo"
+  runtime: "python311"
+  region: "europe-west1"
+  memory: "256MB"
+  timeout: "60s"
+  entry_point: "handle_call"
+  
+trigger:
+  type: "http"
+  allow_unauthenticated: true
+  
+environment:
+  variables:
+    ENVIRONMENT: "production"
+    LOG_LEVEL: "INFO"
+    
+code:
+  source: "inline"
+  files:
+    - name: "main.py"
+      content: |
+        import functions_framework
+        from flask import jsonify
+
+        @functions_framework.http
+        def handle_call(request):
+            try:
+                if request.method != 'POST':
+                    return 'Metodo non consentito', 405
+
+                request_json = request.get_json(silent=True)
+                if request_json is None:
+                    return 'Richiesta JSON non valida', 400
+
+                transcribed_text = request_json.get('transcript', 'non ho capito bene')
+                print(f"Testo ricevuto da Retell: {transcribed_text}")
+
+                response_text = f"Ho sentito che hai detto: {transcribed_text}"
+                response_data = {"response_text": response_text}
+                
+                return jsonify(response_data), 200
+
+            except Exception as e:
+                print(f"Errore: {e}")
+                return jsonify({'error': 'Errore interno del server'}), 500
+    
+    - name: "requirements.txt"
+      content: "functions-framework==3.*"
+
+# Note per il deploy:
+# 1. Copiare il contenuto di main.py nell'editor inline
+# 2. Copiare il contenuto di requirements.txt nell'editor inline
+# 3. Impostare il punto di ingresso su "handle_call"
+# 4. Abilitare le chiamate non autenticate
+# 5. Scegliere la regione europea per compliance GDPR
